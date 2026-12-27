@@ -12,6 +12,7 @@
     "test:e2e": "node e2e/run.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/cormorant-garamond": "^6.0.0",
     "@fontsource-variable/inter": "^6.0.0",
     "react": "^19.3.1",

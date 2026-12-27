@@ -2,7 +2,8 @@ import './setup'
 import { describe, expect, it } from 'vitest'
 import { blank, normalise } from '../src/lib/store'
 import { abstain, avgScore, dayScore, due, insights, makeProgramme, nextLoad, rate, risk, sober, streak, trades } from '../src/lib/engine'
-import { answer } from '../src/lib/coach'
+import { answer, safety } from '../src/lib/coach'
+import { badKey, connected, context, echo, SYSTEM, without } from '../src/lib/claude'
 import { addDays, diff, monthEnd, range, today, weekday, weekStart } from '../src/lib/date'
 import { bible } from '../src/lib/content'
 import { decrypt, deriveKey, encrypt, newSalt } from '../src/lib/crypto'
@@ -75,6 +76,36 @@ describe('coach', () => {
   it('suggests a smaller habit when one keeps slipping', () => {
     const x = make(20, s => { s.habits = [hab({ name: 'Read' }), hab({ id: 'b', name: 'Walk' })]; s.logs = { b: log(...Array.from({ length: 14 }, (_, i) => i + 1)) } }), i = insights(x)
     expect(i.find(y => y.id === 'worst')!.title).toMatch(/Read/); i.find(y => y.id === 'worst')!.act!.run(x); expect(x.habits[0].period).toBe('week')
+  })
+})
+describe('claude', () => {
+  const s = make(20, s => {
+    s.profile.modules = ['stoic', 'alcohol', 'sexual', 'wealth']; s.profile.purpose = 'PURPOSE'; s.profile.name = 'NAMEX'; s.profile.career = 'CAREER'
+    s.habits = [hab({ name: 'READ' }), hab({ id: 'b', name: 'SOBERPLEDGE', module: 'alcohol' }), hab({ id: 'c', name: 'NOPORN', module: 'sexual' })]
+    s.alcohol.status = 'active'; s.alcohol.start = s.alcohol.lastDrink = addDays(t, -15); s.alcohol.reasons = ['MYREASON']; s.alcohol.plan.people = 'PHONE'
+    s.sexual.porn = true; s.sexual.pornStart = addDays(t, -9)
+    s.records = { goals: [{ id: 'g', ts: 0, date: t, title: 'SEXGOAL', module: 'sexual' }], sexnotes: [{ id: 'n', ts: 0, date: t, text: 'SECRETNOTE' }], lapses: [{ id: 'l', ts: 0, date: addDays(t, -5), days: 1, trigger: 'LAPSETRIGGER' }] }
+    s.checkins[t] = { morning: { mood: 4, energy: 3, intention: 'INTENT', obstacle: '', ts: 0 } }; s.ai.key = 'sk-ant-SECRETKEY12345'
+  })
+  const share = (x: Partial<State['ai']['share']>) => { const c = structuredClone(s); Object.assign(c.ai.share, x); return context(c) }
+  it('is off until a key is added', () => { expect(connected(blank())).toBe(false); expect(connected(s)).toBe(false) })
+  it('shares only what was switched on', () => {
+    const d = share({}); expect(d).toContain('READ'); expect(d).not.toMatch(/SOBERPLEDGE|NOPORN|MYREASON|LAPSETRIGGER|SEXGOAL|PURPOSE|INTENT|CAREER|days in the current run|Days without/)
+    expect(share({ alcohol: true })).toMatch(/MYREASON[\s\S]*LAPSETRIGGER/); expect(share({ alcohol: true })).not.toMatch(/Days without|NOPORN/)
+    expect(share({ sexual: true })).toMatch(/Days without pornography: 9/); expect(share({ journal: true })).toMatch(/PURPOSE[\s\S]*INTENT/)
+    expect(share({ records: false })).not.toMatch(/READ|discipline score/)
+  })
+  it('never shares the key, the name, private notes or contacts', () => { expect(share({ records: true, journal: true, money: true, alcohol: true, sexual: true })).not.toMatch(/SECRETKEY|NAMEX|SECRETNOTE|PHONE/) })
+  it('leaves the original untouched when removing a pillar', () => { const x = without(s, ['alcohol', 'sexual']); expect(x.habits).toHaveLength(1); expect(x.records.lapses).toBeUndefined(); expect(s.habits).toHaveLength(3); expect(s.records.lapses).toHaveLength(1) })
+  it('handles emergencies and detox on the device, and leaves the rest to Claude', () => {
+    for (const q of ['I want to end my life', 'I had a seizure', 'give me a taper schedule', 'I have the shakes', 'how do I stop drinking']) expect(safety(s, q)).not.toBeNull()
+    for (const q of ['I am angry with my brother', 'I had a lapse', 'are protein shakes useful']) expect(safety(s, q)).toBeNull()
+  })
+  it('carries the safety rules', () => { for (const x of [/Never give a detox, tapering/, /Never diagnose/, /never claim that retention raises testosterone/, /never encourage gambling/, /Never shame/]) expect(SYSTEM).toMatch(x) })
+  it('checks the shape of a key', () => { expect(badKey('hello')).toBeTruthy(); expect(badKey('sk-ant-admin01-abcdefghijkl')).toMatch(/admin/); expect(badKey('sk-ant-api03-abcdefghijkl')).toBe('') })
+  it('drops only the declined model’s thinking after a fallback', () => {
+    const c = [{ type: 'thinking' }, { type: 'text', text: 'a' }, { type: 'fallback' }, { type: 'thinking' }, { type: 'text', text: 'b' }] as any
+    expect((echo(c).content as any[]).map(b => b.type)).toEqual(['text', 'fallback', 'thinking', 'text']); expect((echo(c.slice(3)).content as any[]).length).toBe(2)
   })
 })
 describe('other pillars', () => {

@@ -1,5 +1,5 @@
 import type { ModuleId, State } from './types'
-import { STOIC, EMERGENCY, HELPLINES, MODULES } from './content'
+import { STOIC, EMERGENCY, MODULES } from './content'
 import { insights, liveHabits, rate, report, reviewText, risk, sober, urgePattern } from './engine'
 import { addDays, today, weekStart, diff } from './date'
 import { recs } from './store'
@@ -7,19 +7,25 @@ import { recs } from './store'
 export interface Reply { text: string[]; links?: { label: string; route: string }[]; urgent?: boolean; lines?: boolean }
 const has = (q: string, ...w: string[]) => w.some(x => new RegExp(`\\b(${x})`, 'i').test(q))
 
-/** Rule-based and entirely on the device. Safety checks always come first. */
-export function answer(s: State, q: string): Reply {
-  const t = today(), so = sober(s), r = risk(s.alcohol.assessment)
+/** Emergencies and withdrawal. Always checked first and answered on the device, whether or not Claude is connected. */
+export function safety(s: State, q: string): Reply | null {
+  const r = risk(s.alcohol.assessment)
   if (has(q, 'suicid', 'kill myself', 'end my life', 'end it all', 'self.?harm', 'hurt myself', 'want to die', 'don.?t want to live', 'no reason to live', 'better off dead')) return {
     urgent: true, lines: true, text: ['I am glad you said it. This app cannot keep you safe, but a person can, and you deserve one right now.', `If you might act on this, or are in danger: ${EMERGENCY[0].toLowerCase()}${EMERGENCY.slice(1)}`, 'If you are not in immediate danger, call or text one of these lines, or tell someone near you: “I am not okay and I need you to stay with me.”'],
   }
   if (has(q, 'seizure', 'hallucinat', 'seeing things', 'hearing things', 'severe shak', 'shaking badly', 'can.?t stop shaking', 'confused and', 'delirium', 'chest pain', 'convuls')) return {
     urgent: true, text: ['Those can be signs of dangerous alcohol withdrawal or another emergency.', EMERGENCY, 'Do not wait to see if it passes, and do not stay alone.'], links: [{ label: 'Withdrawal warning signs', route: 'alcohol-safety' }],
   }
-  if (has(q, 'detox', 'taper', 'withdrawal', 'cold turkey', 'shakes', 'how (do|can|should) i (stop|quit) drinking', 'quit drinking', 'stop drinking')) return {
+  if (has(q, 'detox', 'taper', 'withdrawal', 'cold turkey', '(?<!protein )shakes', 'how (do|can|should) i (stop|quit) drinking', 'quit drinking', 'stop drinking')) return {
     text: ['If you drink heavily or most days, stopping suddenly can be dangerous. Speak with a doctor or an alcohol service before you stop. They can make it safe, and often easier.', 'I cannot give you a detox or tapering schedule. That needs someone who can examine you.', r === 'high' || r === 'urgent' ? 'Your own assessment pointed to a higher withdrawal risk, so please make that call first.' : 'Your assessment is a guide, not a diagnosis. If anything feels wrong after stopping, get medical help.'],
     links: [{ label: 'Safety and support', route: 'alcohol-safety' }], lines: true,
   }
+  return null
+}
+/** Rule-based and entirely on the device. */
+export function answer(s: State, q: string): Reply {
+  const safe = safety(s, q); if (safe) return safe
+  const t = today(), so = sober(s), r = risk(s.alcohol.assessment)
   if (has(q, 'lapse', 'relapse', 'slipped', 'i drank', 'had a drink', 'gave in', 'messed up', 'failed', 'watched porn')) return {
     text: ['Thank you for being honest about it. One day does not undo the others.', so && so.free > 0 ? `You have had ${so.free} alcohol-free days since you began. They still count.` : 'What you have learned so far still counts.', 'Two useful questions: what was happening in the hour before? And what is one thing you would change about that hour?', ...(so && (r === 'high' || r === 'moderate') ? ['If you have been drinking heavily again for several days, talk to a doctor before stopping suddenly.'] : [])],
     links: s.profile.modules.includes('alcohol') ? [{ label: 'Record and reflect', route: 'alcohol' }, { label: 'Update my plan', route: 'alcohol-plan' }] : [{ label: 'Write it down', route: 'stoic' }],
@@ -58,4 +64,3 @@ export function answer(s: State, q: string): Reply {
   }
   return { text: ['I work from your records and a set of written guidance, so I understand some questions better than others.', 'Try one of the prompts below, or use words such as craving, angry, anxious, lapse, focus or week.'] }
 }
-export { HELPLINES }

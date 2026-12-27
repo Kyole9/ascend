@@ -1,7 +1,11 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+
+// The hosted app may only ever connect to itself and to Anthropic, so a stray script could not send records or the API key elsewhere.
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.anthropic.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+const csp: Plugin = { name: 'csp', apply: 'build', transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' }] }
 
 // Default build: installable offline PWA. `--mode single`: one self-contained HTML file.
 export default defineConfig(({ mode }) => ({
@@ -12,7 +16,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === 'single'
       ? viteSingleFile()
-      : VitePWA({
+      : [csp, VitePWA({
           registerType: 'autoUpdate',
           injectRegister: 'script-defer',
           includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
@@ -27,6 +31,6 @@ export default defineConfig(({ mode }) => ({
               { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
             ],
           },
-        }),
+        })],
   ],
 }))

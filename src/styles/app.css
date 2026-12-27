@@ -95,7 +95,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 
 /* forms */
 .field{display:grid;gap:7px}
-.field>label,.field>.lab,legend{font-weight:550;font-size:15px;padding:0}
+.field>label,.field>.lab,.field>span,legend{font-weight:550;font-size:15px;padding:0}
 .field .hint{color:var(--faint);font-size:14px;margin-top:-3px}
 .field .err{color:#f0a088;font-size:14px}
 input:not([type=checkbox]):not([type=range]),textarea,select{width:100%;min-height:48px;padding:11px 13px;background:#101011;border:1px solid var(--line2);border-radius:10px;font-size:16px;appearance:none}
@@ -201,3 +201,7 @@ dialog::backdrop{background:rgb(0 0 0/.66)}
 .ask{display:flex;gap:8px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.bar i,.heat i{forced-color-adjust:none}}
+
+.sent{margin-top:10px}.sent summary{color:var(--faint);font-size:14px;cursor:pointer;min-height:40px;display:flex;align-items:center}
+.sent pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;color:var(--faint);max-height:320px;overflow:auto;border-top:1px solid var(--line);padding-top:10px}
+a.inline{color:var(--gold);text-decoration:underline}

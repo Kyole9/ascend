@@ -16,6 +16,7 @@ export const blank = (): State => ({
   sexual: { retention: false, porn: false, mast: false, retentionStart: '', pornStart: '', retentionTarget: 7, pornTarget: 30, mastLimit: 0, intention: '' },
   habits: [], logs: {}, checkins: {}, missions: {}, programme: null, nutrition: {}, targets: { water: 2000, protein: 120, kcal: 2400, sleep: 7.5 }, sleep: {},
   templates: [], active: null, records: {},
+  ai: { on: false, key: '', model: 'claude-opus-5-6', share: { records: true, journal: false, money: false, alcohol: false, sexual: false } },
   settings: { discreet: false, notify: false, morning: '07:00', evening: '21:00', lockMinutes: 5, missionWeight: 3, checkinWeight: 1, spiritTabs: ['prayer', 'reading', 'scripture', 'gratitude', 'weekly', 'values'] },
 })
 
@@ -47,6 +48,7 @@ export function normalise(raw: unknown): State {
   }
   if (out.programme && !(isDate(out.programme.start) && Array.isArray(out.programme.days))) out.programme = null
   for (const f of ['lastDrink', 'start']) if (out.alcohol[f] && !isDate(out.alcohol[f])) out.alcohol[f] = ''
+  if (!['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'].includes(out.ai.model)) out.ai.model = base.ai.model
   if (out.alcohol.status === 'active' && !(out.alcohol.start && out.alcohol.lastDrink)) out.alcohol.status = 'preparing'
   return out
 }

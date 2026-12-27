@@ -19,6 +19,11 @@ export type Risk = 'low' | 'moderate' | 'high' | 'urgent'
 export interface Task { id: string; text: string; module: ModuleId | 'core'; route: string; done?: boolean }
 export interface Morning { mood: number; energy: number; intention: string; obstacle: string; ts: number }
 export interface Evening { mood: number; well: string; improve: string; gratitude: string; ts: number }
+/** Optional Claude coach. The key never leaves this document except in requests to Anthropic, and is left out of backups. */
+export interface Ai {
+  on: boolean; key: string; model: 'claude-opus-5-6' | 'claude-sonnet-5-6' | 'claude-haiku-5-5'
+  share: { records: boolean; journal: boolean; money: boolean; alcohol: boolean; sexual: boolean }
+}
 export type AlcoholGoal = 'quit' | 'maintain' | 'reduce'
 
 export interface State {
@@ -45,6 +50,7 @@ export interface State {
   templates: { id: string; name: string; exercises: { name: string; sets: number; reps: number; kg: number }[] }[]
   active: { template: string; name: string; started: number; exercises: { name: string; target: number; sets: { kg: number; reps: number; done: boolean }[] }[] } | null
   records: Record<string, Rec[]>
+  ai: Ai
   settings: {
     discreet: boolean; notify: boolean; morning: string; evening: string; lockMinutes: number
     missionWeight: number; checkinWeight: number; spiritTabs: string[]

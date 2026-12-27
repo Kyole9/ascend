@@ -11,10 +11,10 @@ for (let i = 0; i < 60; i++) { try { await fetch(URL_); break } catch { await ne
 const browser = await chromium.launch(), fails = [], only = process.argv[2]
 const ok = (c, m) => { if (!c) throw new Error('Expected: ' + m) }
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'en-GB', acceptDownloads: true }
-async function test(name, fn, opt = {}) {
+async function test(name, fn, { ignore, ...opt } = {}) {
   if (only && !name.includes(only)) return
   const ctx = await browser.newContext({ ...phone, ...opt }), p = await ctx.newPage(), errs = []
-  p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()))
+  p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !ignore?.test(m.text()) && errs.push(m.text()))
   const u = {
     p, ctx, btn: (n, x = true) => p.getByRole('button', { name: n, exact: x }), go: async h => { await p.evaluate(h => { location.hash = h }, h); await p.waitForTimeout(60) },
     fill: (l, v, root = p) => root.getByLabel(l).and(root.locator('input,textarea')).first().fill(String(v)), see: t => p.getByText(t).first().waitFor(), state: () => p.evaluate(() => JSON.parse(localStorage['ascend:v1'])),
@@ -88,6 +88,27 @@ await Promise.all([
   test('coach: crisis, medical limits, data-driven answers', seeded(async u => {
     const { btn, p } = u, say = async t => { await u.fill('Message to your coach', t); await btn('Send').click(); return (await p.locator('.msg').last().innerText()) }; await u.go('coach'); ok(/999/.test(await say('I want to kill myself')) && await p.locator('.msg.warnbox').count(), 'crisis reply'); ok(/cannot give you a detox/.test(await say('write me a taper schedule')), 'no taper'); ok(/averaged/.test(await say('review my week')), 'week review'); await btn('What should I focus on?').click(); await u.shot('14-coach'); await u.go('progress-week'); await u.fill('What are you proud of', 'Kept going'); await u.fill('What is the one change', 'Sleep'); await btn('Save review').click(); await u.see('Your review')
   })),
+  test('claude: connect, stream, safety first, failures, disconnect', seeded(async u => {
+    const { btn, p, ctx } = u, sent = []; let mode = 'ok'
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, sse = o => o.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
+    await ctx.route('https://api.anthropic.com/**', r => {
+      const q = r.request(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { ...cors, 'access-control-allow-headers': q.headers()['access-control-request-headers'] ?? '*' } })
+      if (q.url().includes('/v1/models')) return r.fulfill(q.headers().authorization?.includes('wrong') ? { status: 401, headers: cors, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } } : { headers: cors, json: { data: [], has_more: false, first_id: null, last_id: null } })
+      sent.push(q.postDataJSON()); if (mode === 'down') return r.abort()
+      const text = mode === 'refuse' ? ['Half an ans'] : ['Steady. ', 'You have done this before.\n\nWhat is one small step?']
+      r.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse([{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'SIG' } }, { type: 'content_block_stop', index: 0 }, { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }, ...text.map(t => ({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: t } })), { type: 'content_block_stop', index: 1 }, { type: 'message_delta', delta: { stop_reason: mode === 'refuse' ? 'refusal' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 9 } }, { type: 'message_stop' }]) })
+    })
+    const say = async t => { await u.fill('Message to your coach', t); await btn('Send').click(); await btn('Send').waitFor() }, last = () => p.locator('.msg').last().innerText()
+    await u.go('preferences'); await u.fill('Your Anthropic API key', 'nope'); await btn('Connect Claude').click(); await u.see('starts with sk-ant-')
+    await u.fill('Your Anthropic API key', 'sk-ant-wrong-key-000000'); await btn('Connect Claude').click(); await u.see('key was not accepted'); ok(!(await u.state()).ai?.on, 'bad key not saved')
+    await u.fill('Your Anthropic API key', 'sk-ant-api03-goodkey00000'); await btn('Connect Claude').click(); await btn('Disconnect Claude').waitFor(); await p.getByText('See exactly what is sent').click(); const shown = await p.locator('.sent pre').innerText(); ok(/score/.test(shown) && !/daughter|alcohol-free|porn/i.test(shown.replace(/Not shared.*/, '')), 'private pillars not shared by default'); await u.shot('16-claude-settings')
+    const [d] = await Promise.all([p.waitForEvent('download'), btn('Save backup').click()]); ok(!/sk-ant/.test(readFileSync(await d.path(), 'utf8')), 'key not in backup')
+    await u.go('coach'); await u.see('sent to Anthropic'); ok(!sent.length, 'nothing sent before a message'); await say('I am angry'); ok(/one small step/.test(await last()), 'streamed reply'); await u.shot('17-claude-chat')
+    ok(sent[0].model === 'claude-opus-5-6' && sent[0].fallbacks === 'default' && sent[0].system.includes(shown.slice(0, 40)), 'request shape'); await say('I want to end my life'); ok(sent.length === 1 && /999/.test(await last()), 'crisis answered on the device')
+    await say('Thank you'); ok(sent[1].messages.length === 5 && sent[1].messages[1].content[0].signature === 'SIG' && sent[1].system === sent[0].system, 'history kept whole')
+    mode = 'refuse'; await say('I feel anxious'); ok(/declined[\s\S]*exhale/.test(await last()) && !/Half an/.test(await last()), 'refusal falls back'); mode = 'down'; await say('I had a lapse'); ok(/could not be reached[\s\S]*honest/.test(await last()), 'offline falls back')
+    await btn('Start again').click(); await u.see('only what you allowed'); await u.go('preferences'); await btn('Disconnect Claude').click(); await btn('Disconnect').click(); await btn('Connect Claude').waitFor(); ok(!(await u.state()).ai.key, 'key removed')
+  }), { ignore: /401|ERR_FAILED/ }),
   test('data: backup, restore, private export, delete', seeded(async u => {
     const { btn, p } = u; await u.go('preferences'); const save = async n => { const [d] = await Promise.all([p.waitForEvent('download'), btn(n).click()]); return [d.suggestedFilename(), readFileSync(await d.path(), 'utf8')] }
     const [, full] = await save('Save backup'); ok(JSON.parse(full).records.cravings.length, 'full backup'); await p.getByRole('switch', { name: /Include alcohol/ }).uncheck(); const [, safe] = await save('Save backup'); ok(!/craving|sexlog|lastDrink":"2|daughter/i.test(safe.replace(/"cravings":\[\]/, '')), 'private records left out'); const [n, ics] = await save('Add to my calendar'); ok(n.endsWith('.ics') && /RRULE:FREQ=DAILY/.test(ics) && /BEGIN:VALARM/.test(ics), 'calendar alarms'); const [, csv] = await save('All records as CSV'); ok(csv.split('\n').length > 100, 'csv')

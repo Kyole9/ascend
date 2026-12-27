@@ -117,7 +117,7 @@ export function Onboarding() {
     {st.id === 'hi' ? <>
       <div className="wordmark">ASCEND</div>
       <svg className="welcome" viewBox="0 0 400 240" aria-hidden="true"><circle cx="262" cy="58" r="17" fill="#c39a4e" /><path d="M0 178L58 120 92 150 150 82 196 132 240 104 300 160 340 138 400 186V240H0Z" fill="#1b1b1c" /><path d="M150 82L122 116 138 124 150 112 164 126 176 111Z" fill="#2c2b29" /><path d="M0 214L70 170 118 196 204 138 262 188 312 168 400 214V240H0Z" fill="#141415" /><path d="M0 214L70 170 118 196 204 138 262 188 312 168 400 214" fill="none" stroke="#b88a3a" strokeWidth="1.5" /></svg>
-      <div className="stack tight"><h1>Rule yourself, one day at a time</h1><p className="soft">A private command centre for your body, mind, work and spirit. No account and no server: what you write stays on this device.</p></div>
+      <div className="stack tight"><h1>Rule yourself, one day at a time</h1><p className="soft">A private command centre for your body, mind, work and spirit. No account and no server: what you write stays on this device unless you choose to share it.</p></div>
       <InstallHint />
     </> : st.id === 'plan' && built ? <>
       <div className="stack tight"><h1>Your first 30 days, {built.profile.name}</h1><p className="soft">Built around {focusModules(built).map(x => MODULES[x].name.toLowerCase()).join(', ')}, in about {built.profile.minutes} minutes a day.</p></div>
